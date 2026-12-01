@@ -1,130 +1,80 @@
-# Predicció del Valor de Jugadors FIFA – README
+# Predicció del Valor de Jugadors FIFA
 
-## Descripció del Projecte
+Projecte de *Machine Learning* que estima el valor que un dataset de FIFA assigna a cada jugador (`value_euro`).
 
-Aquest projecte té com a objectiu desenvolupar un model de *Machine Learning* capaç de predir el **valor de mercat de jugadors de futbol** utilitzant dades de jugadors FIFA. S'han aplicat tècniques d'anàlisi exploratòria, enginyeria de característiques i comparació de diversos models per trobar la millor arquitectura predictiva.
+> El target **no és un preu de traspàs real**. Un residu gran no demostra que un jugador estigui infravalorat al mercat.
 
----
+## Resultats
 
-## Contingut del Projecte
+Model final: `HistGradientBoostingRegressor` ajustat, entrenat sobre `log(value_euro)` amb **quatre variables**: `overall_rating`, `potential`, `age` i posició principal.
 
-* **price_prediction.ipynb** – Notebook principal amb tot el pipeline:
+| Test (3.540 jugadors) | R² | RMSE | MAE | MdAPE |
+|---|---|---|---|---|
+| **Model final** | **0,9942** | **437.919 €** | **67.404 €** | **1,7 %** |
+| Baseline (mediana) | -0,0859 | 6.000.557 € | 2.052.754 € | 75,0 % |
 
-  * Carrega de dades
-  * Neteja i preprocessat
-  * Anàlisi exploratòria (EDA)
-  * Visualitzacions avançades
-  * Enginyeria de característiques
-  * Entrenament i comparació de models
-  * Conclusions
-* **fifa_players.csv** – Dataset original utilitzat
-* **png/** – Gràfics generats durant l'anàlisi
+MdAPE: error percentual absolut medià.
 
----
+![Predicció vs. realitat](figures/08_avaluacio_test.png)
 
-## Preprocessament i Enginyeria de Característiques
+### Comparació de models
 
-Durant el preprocessat s'han aplicat diverses transformacions:
+Validació creuada de 5 folds **només sobre el train** (14.159 jugadors), sense ajustar. Criteri de selecció: MAE.
 
-### Neteja de dades
+| Model | R² | RMSE | MAE | MdAPE |
+|---|---|---|---|---|
+| HistGradientBoosting bàsic (log) | 0,9913 | 521.086 € | 92.660 € | 2,2 % |
+| HistGradientBoosting (log) | 0,9903 | 553.655 € | 116.252 € | 2,8 % |
+| Random Forest bàsic (log) | 0,9820 | 754.172 € | 129.994 € | 1,7 % |
+| Random Forest (log) | 0,9813 | 757.922 € | 150.641 € | 3,0 % |
+| Regressió lineal (log) | 0,8068 | 2.461.167 € | 509.080 € | 13,5 % |
+| Regressió lineal | 0,6184 | 3.473.888 € | 1.896.659 € | 138,4 % |
+| Baseline (mediana) | -0,1030 | 5.913.830 € | 2.161.641 € | 76,4 % |
 
-* Eliminació o imputació de valors *NaN*.
-* Conversió de formats (valors econòmics a milions €).
-* Tractament de categories i variables de text.
+"Bàsic" indica les quatre variables; la resta utilitza totes les variables (excepte la baseline, que no en fa servir cap). El candidat seleccionat s'ajusta amb `RandomizedSearchCV`: el MAE de validació baixa de 92.660 € a 73.698 € (aquesta última xifra és optimista, perquè és la que s'ha optimitzat).
 
-### Noves característiques generades
+**XGBoost:** el notebook l'afegeix a la comparació si està instal·lat, però els resultats publicats **s'han generat sense XGBoost**.
 
-* **primary_position**: posició principal extreta de la llista de posicions.
-* **position_count**: nombre de posicions que pot ocupar cada jugador.
-* **age_groups**: classificació d'edats.
-* **interaccions** entre rating, potencial i edat.
+## Canvis respecte a la primera versió
 
-Aquestes noves variables milloren la capacitat predictiva del model.
+- **Target:** els 255 jugadors sense `value_euro` s'eliminen. Abans rebien la mitjana, i alguns acabaven al test.
+- **Alçades:** es corregeix una probable conversió errònia (152,40 → 177,80 i 154,94 → 180,34 cm). És una hipòtesi no verificada amb la font original i es pot desactivar.
+- **Categories:** les etiquetes úniques de `body_type` s'agrupen, igual que les categories poc freqüents.
+- **Validació:** el test se separa abans de l'EDA; els models es comparen amb validació creuada sobre el train.
+- **Mètriques:** target en logaritme, MAE i MdAPE, baselines i errors per tram de valor.
+- **Interpretabilitat:** importància per permutació en lloc de SHAP.
 
----
+Les xifres antigues (XGBoost, R² 0,975) **no són directament comparables**: han canviat les dades i el protocol d'avaluació.
 
-## Anàlisi Exploratori (EDA)
+## Limitacions
 
-Es van generar múltiples visualitzacions per entendre millor el dataset:
+- El test no és del tot verge: la idea del model de quatre variables va sorgir d'una auditoria prèvia sobre tot el dataset.
+- És una sola partició de test, amb només 9 jugadors de més de 50 M€. En aquest tram l'error és més alt (MdAPE 4,8 %).
+- La millor configuració té alguns paràmetres als extrems de la graella.
+- No hi ha validació temporal ni comparació amb traspassos reals.
+- L'origen i la llicència del dataset encara no estan documentats.
 
-### Distribucions generals
-
-* Histogrames de valor, edat, rating i potencial.
-
-### Relacions clau
-
-* Relació no lineal exponencial entre **rating general** i **valor**.
-* Jugadors **més joves** = valors més alts.
-* Potencial impacta fortament en el preu.
-
-### Gràfic destacat
-
-Un bubble scatter que mostra:
-
-* X: rating general
-* Y: valor (€)
-* Color: edat
-* Mida: potencial
-
-El gràfic mostra clarament patrons no lineals, motivant l'ús de models com Random Forest o XGBoost.
-
----
-
-## Models de Machine Learning
-
-S'han provat tres models:
-
-| Model             | R2         | RMSE         | MAE          |
-| ----------------- | ---------- | ------------ | ------------ |
-| Linear Regression | 0.6409     | €3,657,027   | €1,916,931   |
-| Random Forest     | 0.9642     | €1,154,216   | €203,902     |
-| **XGBoost**       | **0.9750** | **€964,605** | **€183,075** |
-
-### Model guanyador: **XGBoost**
-
-* Explica el **97.5%** de la variabilitat del valor.
-* Millor rendiment en tots els errors.
-* Captura excel·lentment relacions no lineals.
-
----
-
-## Conclusions
-
-* El valor de mercat depèn principalment de **rating**, **edat** i **potencial**.
-* La relació és clarament **no lineal**, per això XGBoost obté millor rendiment.
-* Les noves característiques (primera posició, versatilitat...) milloren la predicció.
-* El model resultant és sòlid i apte per predir valors de jugadors dins d'un marge d'error raonable.
-
----
-
-## Requisits
-
-* Llibreries principals:
-
-  * pandas
-  * numpy
-  * matplotlib / seaborn
-  * scikit-learn
-  * xgboost
-
-
-## Execució del Projecte
-
-Obrir el notebook:
+## Estructura
 
 ```
+data/        fifa_players.csv
+notebooks/   price_prediction.ipynb
+figures/     gràfics generats pel notebook
+reports/     informe i presentació de la primera versió
+```
+
+`reports/` es conserva com a registre de l'entrega original. **No reflecteix aquestes correccions.**
+
+## Execució
+
+```bash
+pip install -r requirements.txt
+cd notebooks
 jupyter notebook price_prediction.ipynb
 ```
 
-Executeu totes les cel·les en ordre.
+Executeu totes les cel·les en ordre. La comparació i l'ajust poden trigar uns quants minuts.
 
----
+## Autors
 
-## Autor
-
-**Héctor Sánchez i Roger Garcia**
-Projecte de predicció de valor de jugadors basat en dades FIFA.
-
-Link de github
-https://github.com/NIU1704248/fifa_prediction
----
+Héctor Sánchez i Roger Garcia
